@@ -1,0 +1,26 @@
+# Sensitive private keys (DO NOT COMMIT!)
+identity.json
+*.pem
+*.key
+*.seed
+
+# Activity logs & proofs
+activity_logs/
+*.log
+autopilot_run.log
+
+# Python cache & virtualenv
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+env/
+
+# IDE & system files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.agents/
+tasks/
