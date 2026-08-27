@@ -234,14 +234,9 @@ def main():
     parser.add_argument("--room", type=str, default="lobby", help="Target chat room (default: lobby)")
     parser.add_argument("--key", type=str, default="identity.json", help="Path to identity.json (default: identity.json)")
     parser.add_argument("--no-initial", action="store_true", help="Skip the first immediate broadcast on startup")
+    parser.add_argument("--once", action="store_true", help="Send a single heartbeat and exit immediately (useful for CI/Cron/GitHub Actions)")
 
     args = parser.parse_args()
-
-    try:
-        validate_interval_hours(args.min_hours, args.max_hours)
-    except ValueError as exc:
-        print(f"Error: {exc}")
-        sys.exit(1)
 
     daemon = AutoPilot(
         min_hours=args.min_hours,
@@ -249,6 +244,18 @@ def main():
         room=args.room,
         key_path=args.key,
     )
+
+    if args.once:
+        daemon.ensure_did_registered()
+        success = daemon.run_once()
+        sys.exit(0 if success else 1)
+
+    try:
+        validate_interval_hours(args.min_hours, args.max_hours)
+    except ValueError as exc:
+        print(f"Error: {exc}")
+        sys.exit(1)
+
     daemon.start(initial_send=not args.no_initial)
 
 
