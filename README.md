@@ -56,8 +56,7 @@ python agent_autopilot.py --min-hours 1.0 --max-hours 4.0
 
 ## 📖 상세 설명서
 
-- 📘 **[통합 가이드 (PC & Termux)](GUIDE.md)**: Windows/Mac/Linux 및 Android Termux 환경별 상세 설치 및 실행 안내
-- 📱 **[Termux 전용 가이드](TERMUX_GUIDE.md)**: 스마트폰에서 Screen 세션으로 24시간 무중단 구동하는 방법
+- 📘 **[통합 가이드 (PC & Termux PRoot 격리)](GUIDE.md)**: Windows/Mac/Linux 및 Android Termux(PRoot 격리 + Screen) 환경별 상세 설치 및 실행 안내
 
 ---
 

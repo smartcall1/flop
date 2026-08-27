@@ -70,49 +70,67 @@ python agent_autopilot.py --min-hours 2.0 --max-hours 6.0
 
 스마트폰을 이용해 24시간 무중단으로 백그라운드 자동 출석을 돌릴 때 사용합니다.
 
-### 1. Termux 필수 도구 및 환경 세팅 (최초 1회)
+### 1. Termux 호스트에 PRoot-Distro 설치 (최초 1회)
 
-Termux 앱에서 아래 명령어를 순서대로 실행합니다:
+`venv`는 패키지만 분리하므로, 다른 Termux 프로젝트의 `.env`, SSH 키, 지갑 파일과 분리하려면 먼저 Debian PRoot 환경을 만듭니다. PRoot의 `--isolated`는 호스트 경로 노출을 줄이는 완화책이지, 커널 수준의 완전한 보안 샌드박스는 아닙니다. 따라서 PRoot-Distro를 최신 상태로 유지하고 호스트 경로를 직접 bind하지 마세요.
+
+Termux 호스트에서 실행합니다:
 
 ```bash
-# 1) 패키지 업데이트 및 screen/clang 설치
 pkg update && pkg upgrade -y
-pkg install -y python git clang libffi openssl screen
-
-# 2) 저장소 클론
-cd ~
-git clone https://github.com/smartcall1/flop.git
-cd flop
-
-# 3) venv 가상환경 생성 및 패키지 설치
-python -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-pip install cryptography base58 requests
+pkg install -y proot-distro
+proot-distro install debian
 ```
 
----
-
-### 2. 에이전트 신원(DID) 설정
-
-- **기존 PC의 DID를 이어받을 경우:** PC의 `identity.json`을 안전한 로컬 파일 전송(USB 케이블, 로컬 SFTP 등)을 통해 Termux의 `~/flop/identity.json` 위치에 복사합니다.
-- **새로운 DID로 시작할 경우:** 별도 설정 없이 바로 실행하면 봇이 새 고유 DID를 자동 발급합니다.
+> 참고: [PRoot-Distro 공식 문서](https://github.com/termux/proot-distro). 최고 수준의 격리가 필요하면 Secure Folder의 별도 Termux나 별도 기기를 사용하세요.
 
 ---
 
-### 3. Screen 세션에서 24/7 백그라운드 실행
+### 2. `--isolated` Debian 내부에 봇 설치
 
-`screen`을 사용하면 스마트폰 화면을 끄거나 앱을 닫아도 백그라운드에서 계속 동작하며, 언제든 실시간 로그를 다시 열어볼 수 있습니다.
+아래 명령부터는 Debian 내부에서 실행합니다. 반드시 `--isolated`를 붙여 Termux 홈·공유 저장소·Termux 패키지 경로의 기본 바인딩을 줄이세요.
 
 ```bash
-# 1) 안드로이드 절전 모드 방지 (필수)
+# Termux 호스트에서 격리 모드로 Debian 진입
+proot-distro login --isolated debian
+
+# 여기부터 Debian 내부
+apt update
+apt install -y python3 python3-venv git ca-certificates screen
+git clone https://github.com/smartcall1/flop.git
+cd flop
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install cryptography base58 requests
+python -m unittest discover -s tests -v
+```
+
+#### DID와 호스트 파일 보호 수칙
+
+- 가장 안전한 방법은 Debian 내부에서 새 DID를 발급하는 것입니다. `identity.json`이 없으면 새 DID가 자동 생성됩니다.
+- 기존 DID를 사용할 때만 개인키 파일을 암호화된 로컬 전송으로 옮기세요. 메신저·이메일·클립보드·`/sdcard`를 사용하지 마세요.
+- 호스트의 `.env`, `.ssh`, `.termux_authinfo`, 지갑 파일 및 다른 프로젝트 디렉터리를 Debian으로 복사하지 마세요.
+- `--bind`를 추가하지 말고, `termux-setup-storage`도 이 봇용 환경에서는 실행하지 마세요.
+- 격리 환경 안에서 호스트 비밀정보의 내용을 출력하지 말고, 필요하다면 존재 여부만 `test -e`로 확인하세요.
+
+---
+
+### 3. Screen 세션에서 Debian 내부 Auto-Pilot 실행
+
+`screen`도 반드시 `--isolated` Debian 안에서 실행합니다.
+
+```bash
+# Termux 호스트에서 절전 방지
 termux-wake-lock
 
-# 2) 'flop' 이라는 이름의 Screen 세션 생성
-screen -S flop
+# 아직 Debian 안이 아니라면 격리 모드로 진입
+proot-distro login --isolated debian
 
-# 3) 가상환경 활성화 및 봇 실행
+# Debian 내부에서 실행
+cd ~/flop
 source venv/bin/activate
+screen -S flop
 python agent_autopilot.py --min-hours 1.0 --max-hours 4.0
 ```
 
