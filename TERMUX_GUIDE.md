@@ -48,14 +48,9 @@ pip install cryptography base58 requests
 ## 🔑 3. 에이전트 신원(DID) 설정
 
 ### 기존 PC에서 쓰던 DID를 그대로 쓸 경우 (추천)
-```bash
-nano identity.json
-```
-1. PC의 `identity.json` 내용을 복사한 뒤, Termux 화면을 길게 눌러 **Paste(붙여넣기)** 합니다.
-2. `Ctrl + O` 누르고 `Enter` (저장)
-3. `Ctrl + X` (나가기)
+`identity.json`에는 개인키가 들어 있으므로 메신저·이메일·클립보드로 복사하지 마세요. PC와 휴대폰 사이의 암호화된 파일 전송 또는 오프라인 암호화 저장소를 사용하고, 전송 뒤 파일 권한을 본인만 읽을 수 있게 제한하세요. 파일을 만들지 않고 실행하면 새 DID가 발급되므로, 기존 DID를 유지하려면 안전한 방법으로 `identity.json`을 프로젝트 폴더에 배치하세요.
 
-*(※ 만약 `identity.json`을 안 만들고 바로 실행하면 Termux에서 새로운 DID가 자동 발급됩니다.)*
+*(※ `identity.json`을 안 만들고 바로 실행하면 Termux에서 새로운 DID가 자동 발급됩니다.)*
 
 ---
 

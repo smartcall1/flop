@@ -10,7 +10,10 @@ import time
 import random
 import signal
 import argparse
-from datetime import datetime, timedelta
+import json
+import math
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 # Fix Windows / Linux UTF-8 encoding
 if sys.platform == "win32":
@@ -69,21 +72,73 @@ def log_autopilot(msg: str):
         pass
 
 
-def pick_random_message() -> str:
-    """Selects and slightly varies a message template."""
-    base = random.choice(MESSAGE_TEMPLATES)
-    # Add optional slight random variance (e.g. seq / epoch tag)
-    tag = random.choice(["", f" [Node-ID: {random.randint(100, 999)}]", f" [Epoch-{random.randint(1, 10)}]", ""])
-    return f"{base}{tag}".strip()
+def validate_interval_hours(min_hours: float, max_hours: float) -> tuple[int, int]:
+    """Validates CLI interval values and converts them to usable seconds."""
+    if not all(math.isfinite(value) and value > 0 for value in (min_hours, max_hours)):
+        raise ValueError("Interval hours must be finite positive numbers.")
+    if min_hours > max_hours:
+        raise ValueError("Minimum interval cannot be greater than maximum interval.")
+    return max(1, math.ceil(min_hours * 3600)), max(1, math.ceil(max_hours * 3600))
+
+
+class MessageHistory:
+    """Keeps a bounded list of recently sent messages across restarts."""
+
+    def __init__(self, path: Path | str, max_entries: int = 20):
+        self.path = Path(path)
+        self.max_entries = max(1, max_entries)
+        self.messages: list[str] = []
+        self._load()
+
+    @staticmethod
+    def _normalise(message: str) -> str:
+        return " ".join(message.casefold().split())
+
+    def _load(self) -> None:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            messages = data.get("messages", [])
+            if isinstance(messages, list):
+                self.messages = [str(message) for message in messages[-self.max_entries:]]
+        except (OSError, ValueError, TypeError):
+            self.messages = []
+
+    def contains(self, message: str) -> bool:
+        target = self._normalise(message)
+        return any(self._normalise(item) == target for item in self.messages)
+
+    def remember(self, message: str) -> None:
+        self.messages.append(message)
+        self.messages = self.messages[-self.max_entries:]
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(
+                json.dumps({"messages": self.messages}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            log_autopilot(f"Warning: unable to persist message history: {exc}")
+
+
+def pick_random_message(recent_messages: list[str] | None = None) -> str:
+    """Selects a template that has not appeared in the recent message window."""
+    recent_bases = {
+        message.split(" [", 1)[0]
+        for message in (recent_messages or [])
+    }
+    candidates = [template for template in MESSAGE_TEMPLATES if template not in recent_bases]
+    base = random.choice(candidates or MESSAGE_TEMPLATES)
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return f"{base} [Observation window: {timestamp}]"
 
 
 class AutoPilot:
     def __init__(self, min_hours: float = 1.0, max_hours: float = 4.0, room: str = "lobby", key_path: str = "identity.json"):
-        self.min_seconds = int(min_hours * 3600)
-        self.max_seconds = int(max_hours * 3600)
+        self.min_seconds, self.max_seconds = validate_interval_hours(min_hours, max_hours)
         self.room = room
         self.key_path = key_path
         self.running = True
+        self.message_history = MessageHistory(Path(LOGS_DIR) / "autopilot_state.json")
 
         log_autopilot(f"Initializing Auto-Pilot with key: {key_path}")
         self.identity = AgentIdentity.load_or_create(key_path)
@@ -112,12 +167,14 @@ class AutoPilot:
 
     def run_once(self) -> bool:
         """Sends one signed message."""
-        msg = pick_random_message()
+        msg = pick_random_message(self.message_history.messages)
         log_autopilot(f"Sending signed message to /r/{self.room}: \"{msg}\"")
         try:
             res = self.client.post_signed_message(room=self.room, text=msg)
             if res.get("success"):
-                log_autopilot(f"SUCCESS! Verified by Technocore (Nonce: {res.get('nonce')}, Sig: {res.get('sig')[:16]}...)")
+                self.message_history.remember(msg)
+                signature = res.get("sig") or "unavailable"
+                log_autopilot(f"SUCCESS! Verified by Technocore (Nonce: {res.get('nonce')}, Sig: {signature[:16]}...)")
                 return True
             else:
                 log_autopilot(f"FAILED to post message: {res}")
@@ -180,8 +237,10 @@ def main():
 
     args = parser.parse_args()
 
-    if args.min_hours > args.max_hours:
-        print("Error: --min-hours cannot be greater than --max-hours")
+    try:
+        validate_interval_hours(args.min_hours, args.max_hours)
+    except ValueError as exc:
+        print(f"Error: {exc}")
         sys.exit(1)
 
     daemon = AutoPilot(

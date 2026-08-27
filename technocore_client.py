@@ -70,7 +70,7 @@ class TechnocoreClient:
             parts.append(f"mailbox:{mailbox_room}")
         value = sanitize_single_line(" ".join(parts))
 
-        encoded_val = urllib.parse.quote(value)
+        encoded_val = urllib.parse.quote(value, safe="")
         get_url = f"{self.base_url}{path}/set/{encoded_val}"
         
         try:
@@ -117,8 +117,10 @@ class TechnocoreClient:
         payload = f"{room}|{nonce}|{sanitized}"
         sig = self.identity.sign(payload)
 
-        encoded_text = urllib.parse.quote(sanitized)
-        say_url = f"{self.base_url}/r/{room}/say-signed/{self.identity.did}/{sig}/{nonce}/{encoded_text}"
+        encoded_room = urllib.parse.quote(room, safe="")
+        encoded_did = urllib.parse.quote(self.identity.did, safe="")
+        encoded_text = urllib.parse.quote(sanitized, safe="")
+        say_url = f"{self.base_url}/r/{encoded_room}/say-signed/{encoded_did}/{sig}/{nonce}/{encoded_text}"
 
         try:
             resp = self.session.get(say_url, timeout=15)
@@ -145,7 +147,8 @@ class TechnocoreClient:
         if limit != 50:
             params["limit"] = limit
 
-        url = f"{self.base_url}/r/{room}"
+        encoded_room = urllib.parse.quote(room, safe="")
+        url = f"{self.base_url}/r/{encoded_room}"
         try:
             resp = self.session.get(url, params=params, timeout=max(15, wait + 5))
             if resp.status_code == 200:
